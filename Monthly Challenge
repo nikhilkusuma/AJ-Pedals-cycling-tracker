@@ -1,0 +1,295 @@
+import React, { useState, useEffect } from 'react';
+import { Trophy, Bike, Calendar, Target, Plus, X, TrendingUp } from 'lucide-react';
+
+const CyclingChallengeTracker = () => {
+  const [riders, setRiders] = useState([]);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [formData, setFormData] = useState({
+    name: '',
+    challenge: '500km-30days',
+    completedKm: 0,
+    daysElapsed: 0
+  });
+
+  const challenges = {
+    '500km-30days': { target: 500, days: 30, label: '500 KM in 30 Days' },
+    '1000km-30days': { target: 1000, days: 30, label: '1000 KM in 30 Days' },
+    '1500km-45days': { target: 1500, days: 45, label: '1500 KM in 45 Days' }
+  };
+
+  useEffect(() => {
+    loadRiders();
+  }, []);
+
+  const loadRiders = async () => {
+    try {
+      const result = await window.storage.list('rider:');
+      if (result && result.keys) {
+        const riderPromises = result.keys.map(async (key) => {
+          const data = await window.storage.get(key);
+          return data ? JSON.parse(data.value) : null;
+        });
+        const loadedRiders = (await Promise.all(riderPromises)).filter(r => r !== null);
+        setRiders(loadedRiders);
+      }
+    } catch (error) {
+      console.log('No existing riders found');
+    }
+  };
+
+  const handleAddRider = async () => {
+    if (!formData.name.trim()) {
+      alert('Please enter rider name');
+      return;
+    }
+
+    const newRider = {
+      id: Date.now().toString(),
+      ...formData,
+      completedKm: parseFloat(formData.completedKm) || 0,
+      daysElapsed: parseInt(formData.daysElapsed) || 0,
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      await window.storage.set(`rider:${newRider.id}`, JSON.stringify(newRider));
+      setRiders([...riders, newRider]);
+      setFormData({ name: '', challenge: '500km-30days', completedKm: 0, daysElapsed: 0 });
+      setShowAddForm(false);
+    } catch (error) {
+      console.error('Error saving rider:', error);
+      alert('Failed to save rider. Please try again.');
+    }
+  };
+
+  const deleteRider = async (id) => {
+    try {
+      await window.storage.delete(`rider:${id}`);
+      setRiders(riders.filter(r => r.id !== id));
+    } catch (error) {
+      console.error('Error deleting rider:', error);
+    }
+  };
+
+  const updateProgress = async (id, field, value) => {
+    const updatedRiders = riders.map(r => {
+      if (r.id === id) {
+        const updated = { ...r, [field]: parseFloat(value) || 0 };
+        window.storage.set(`rider:${id}`, JSON.stringify(updated));
+        return updated;
+      }
+      return r;
+    });
+    setRiders(updatedRiders);
+  };
+
+  const getProgressPercentage = (rider) => {
+    const challenge = challenges[rider.challenge];
+    return Math.min((rider.completedKm / challenge.target) * 100, 100);
+  };
+
+  const getRemainingKm = (rider) => {
+    const challenge = challenges[rider.challenge];
+    return Math.max(challenge.target - rider.completedKm, 0);
+  };
+
+  const getRemainingDays = (rider) => {
+    const challenge = challenges[rider.challenge];
+    return Math.max(challenge.days - rider.daysElapsed, 0);
+  };
+
+  const getStatus = (rider) => {
+    const progress = getProgressPercentage(rider);
+    if (progress >= 100) return { text: 'Completed!', color: 'text-green-600', bg: 'bg-green-100' };
+    if (rider.daysElapsed >= challenges[rider.challenge].days) return { text: 'Time Up', color: 'text-red-600', bg: 'bg-red-100' };
+    return { text: 'In Progress', color: 'text-blue-600', bg: 'bg-blue-100' };
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 md:p-8">
+      <div className="max-w-7xl mx-auto">
+        <div className="bg-white rounded-2xl shadow-xl p-6 md:p-8 mb-6">
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-gradient-to-br from-blue-500 to-indigo-600 p-3 rounded-xl">
+                <Bike className="w-8 h-8 text-white" />
+              </div>
+              <div>
+                <h1 className="text-3xl font-bold text-gray-800">Cycling Challenge Tracker</h1>
+                <p className="text-gray-600">Track your progress and achieve your goals</p>
+              </div>
+            </div>
+            <button
+              onClick={() => setShowAddForm(!showAddForm)}
+              className="bg-gradient-to-r from-blue-500 to-indigo-600 text-white px-6 py-3 rounded-lg font-semibold hover:from-blue-600 hover:to-indigo-700 transition-all flex items-center gap-2 shadow-lg"
+            >
+              {showAddForm ? <X className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
+              {showAddForm ? 'Cancel' : 'Add Rider'}
+            </button>
+          </div>
+        </div>
+
+        {showAddForm && (
+          <div className="bg-white rounded-2xl shadow-xl p-6 md:p-8 mb-6">
+            <h2 className="text-2xl font-bold text-gray-800 mb-6">Register New Rider</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Rider Name</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                  placeholder="Enter rider name"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Challenge</label>
+                <select
+                  value={formData.challenge}
+                  onChange={(e) => setFormData({ ...formData, challenge: e.target.value })}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                >
+                  {Object.entries(challenges).map(([key, val]) => (
+                    <option key={key} value={key}>{val.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Completed KM</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={formData.completedKm}
+                  onChange={(e) => setFormData({ ...formData, completedKm: e.target.value })}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                  placeholder="0"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Days Elapsed</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={formData.daysElapsed}
+                  onChange={(e) => setFormData({ ...formData, daysElapsed: e.target.value })}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                  placeholder="0"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <button
+                  onClick={handleAddRider}
+                  className="w-full bg-gradient-to-r from-green-500 to-emerald-600 text-white px-6 py-3 rounded-lg font-semibold hover:from-green-600 hover:to-emerald-700 transition-all shadow-lg"
+                >
+                  Register Rider
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {riders.length === 0 ? (
+          <div className="bg-white rounded-2xl shadow-xl p-12 text-center">
+            <Bike className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+            <h3 className="text-xl font-semibold text-gray-800 mb-2">No Riders Yet</h3>
+            <p className="text-gray-600">Click "Add Rider" to register your first participant</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {riders.map((rider) => {
+              const challenge = challenges[rider.challenge];
+              const progress = getProgressPercentage(rider);
+              const status = getStatus(rider);
+              
+              return (
+                <div key={rider.id} className="bg-white rounded-2xl shadow-xl p-6 hover:shadow-2xl transition-shadow">
+                  <div className="flex justify-between items-start mb-4">
+                    <div>
+                      <h3 className="text-2xl font-bold text-gray-800">{rider.name}</h3>
+                      <p className="text-sm text-gray-600 mt-1">{challenge.label}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`px-3 py-1 rounded-full text-sm font-semibold ${status.bg} ${status.color}`}>
+                        {status.text}
+                      </span>
+                      <button
+                        onClick={() => deleteRider(rider.id)}
+                        className="text-red-500 hover:bg-red-50 p-2 rounded-lg transition-colors"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mb-6">
+                    <div className="flex justify-between text-sm font-semibold text-gray-700 mb-2">
+                      <span>Progress</span>
+                      <span>{progress.toFixed(1)}%</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                      <div
+                        className="bg-gradient-to-r from-blue-500 to-indigo-600 h-full rounded-full transition-all duration-500"
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4 mb-4">
+                    <div className="bg-blue-50 p-4 rounded-xl">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Target className="w-4 h-4 text-blue-600" />
+                        <span className="text-xs font-semibold text-blue-600">Completed</span>
+                      </div>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={rider.completedKm}
+                        onChange={(e) => updateProgress(rider.id, 'completedKm', e.target.value)}
+                        className="text-2xl font-bold text-gray-800 bg-transparent border-none outline-none w-full"
+                      />
+                      <span className="text-sm text-gray-600">of {challenge.target} KM</span>
+                    </div>
+                    <div className="bg-indigo-50 p-4 rounded-xl">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Calendar className="w-4 h-4 text-indigo-600" />
+                        <span className="text-xs font-semibold text-indigo-600">Days</span>
+                      </div>
+                      <input
+                        type="number"
+                        value={rider.daysElapsed}
+                        onChange={(e) => updateProgress(rider.id, 'daysElapsed', e.target.value)}
+                        className="text-2xl font-bold text-gray-800 bg-transparent border-none outline-none w-full"
+                      />
+                      <span className="text-sm text-gray-600">of {challenge.days} days</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex items-center gap-3 bg-gradient-to-r from-amber-50 to-orange-50 p-3 rounded-lg">
+                      <TrendingUp className="w-5 h-5 text-amber-600" />
+                      <div>
+                        <p className="text-xs text-gray-600">Remaining</p>
+                        <p className="text-lg font-bold text-gray-800">{getRemainingKm(rider).toFixed(1)} KM</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 bg-gradient-to-r from-purple-50 to-pink-50 p-3 rounded-lg">
+                      <Calendar className="w-5 h-5 text-purple-600" />
+                      <div>
+                        <p className="text-xs text-gray-600">Days Left</p>
+                        <p className="text-lg font-bold text-gray-800">{getRemainingDays(rider)} days</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default CyclingChallengeTracker;
